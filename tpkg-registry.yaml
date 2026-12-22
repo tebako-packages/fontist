@@ -8,12 +8,12 @@ payloads:
     platforms:
       aarch64-macos:
         artifact: fontist-3.0.10-aarch64-macos.tfs
-        sha256: bc65dd6f5090037237e097d1c86b7def5c98ce3c869e84fd5e305fe45d464fc1
+        sha256: 687562355ed3ba3f43a4116bf3a74e9af39033702329e3cab8c38e9289be9766
       x86_64-windows-ucrt:
         artifact: fontist-3.0.10-x86_64-windows-ucrt.tfs
-        sha256: 4abec14cdefb5f2adc466fcb69891598a4f04d6bae5339cd6c3494057e6ee2cc
+        sha256: ef27ae2177d0de45cc8323f3d52956730f9c9f37b9c85763bdba1cf87541b25c
     release:
-      ref: tfs:github:tebako-packages/fontist:3.0.10-2
+      ref: tfs:github:tebako-packages/fontist:3.0.10-3
     signature:
       keyid: efc3c250f7862a48
       asc: fontist-3.0.10-aarch64-macos.tfs.asc
