@@ -35,7 +35,7 @@ runtime's default gems) contains **native extensions**:
 
 | gem | native? | how the payload gets it |
 |-----|---------|--------------------------|
-| nokogiri 1.19.4 | C (vendored libxml2/libxslt) | **precompiled** `arm64-darwin` gem, sha256-verified against its `/info` checksum |
+| nokogiri 1.19.5 | C (vendored libxml2/libxslt) | **precompiled** `arm64-darwin` gem, sha256-verified against its `/info` checksum |
 | ffi 1.17.4 | C | **precompiled** `arm64-darwin` gem, sha256-verified |
 | brotli 0.8.0 | C (vendored brotli) | no precompiled gem exists → **built per triplet** against the SDK headers (§3) |
 | json 2.7.2, bigdecimal 3.1.5, strscan 3.0.9, racc 1.7.3 | C | **runtime-provided** (default gems of the ruby 3.3.12 runtime; statically linked into its interpreter) |
@@ -97,6 +97,19 @@ tebako-runtime-ruby release manifest by tebako-cli's resolver):
 
 ### Resolution policy (pins and skips — each justified)
 
+- **Security refresh (2026-12-22, tebako-packages/fontist#27).** The
+  index's weekly SBOM→CVE scan flagged the 3.0.10 closure on
+  `rubyzip@2.4.1`, `activesupport@8.1.3`, `addressable@2.9.0` and
+  `nokogiri@1.19.4`. The minimal coherent bump is seven gems, mirrored in
+  both closure files: `activesupport` 8.1.4.1, `addressable` 2.10.0,
+  `nokogiri` 1.19.5 (precompiled per platform), `rubyzip` 3.4.0,
+  `lutaml-model` 0.8.30 (the first 0.8.0 line that accepts rubyzip
+  ~> 3.4), `moxml` 0.5.56 (its constraint), and `canon` 0.3.51 (the
+  newest canon before the leptris/yeptris native-runtime transition that
+  accepts moxml 0.5.x). Verified by a bundler lock over the full closure
+  for `arm64-darwin` + `x64-mingw-ucrt`; `fontist`'s only rubyzip call
+  (`Zip::File.open` + `entry.extract`, upgrade_formulas.rb) is unchanged
+  in rubyzip 3.4.0.
 - **`liquid` pinned to 5.6.0.** liquid ≥ 5.6.1 requires `strscan >= 3.1.1`;
   strscan is a source-only native gem and the runtime's default is
   3.0.9. 5.6.0 requires `strscan >= 0` → satisfied by the runtime.
