@@ -50,6 +50,45 @@ build:
 # `tfs mkimage` — limnifs, the default format — in-process, no factory
 # binaries anywhere).
 
+# Toolchain pins (the metanorma#168 feedstock template shape): the tebako
+# CLI stages the closure (press) and generates the leg's CycloneDX 1.6
+# SBOM from the hashed closure (tebako#1120); the tfs CLI images the
+# payload and reads it back. The per-tool asset digests are pinned HERE
+# (the repo's toolchain pin SSOT — the same trust-anchor role as
+# upstream.sha256/sdk.sha256) and cross-checked against the release's own
+# SHA256SUMS at fetch time (tools/pins.rb flows them to the workflow).
+tools:
+  repo: "tamatebako/tebako"
+  release: "v2.8.110"
+  sha256:
+    tebako:
+      macos-arm64: "b41a086e844571cb08591d2cf91512ab28e7185ebcea12237aa416ed79415348"
+      linux-gnu-x86_64: "4b0bfeee40298c31882ff91bd79592e69fda7c8f223f2d5a10648c91973ccb20"
+      windows-ucrt64: "2eb16a6d026aa626d83f7d7df5920cb83f16c57d13bda0c5957689e0ace7fdcc"
+    tfs:
+      macos-arm64: "90d004ae5d27e15d7370d99a7d087fbc3c4fd783657b7746229752db5adb05c7"
+      linux-gnu-x86_64: "f6d39c173352bbbfef7bdda0df14ae3f987d5cd3b1ad15f1a0c3bdb06167ff37"
+      windows-ucrt64: "352d6c02ccaef1af0c18cd5c4fc438c4d6696e95b82ee1960549f7c823db462e"
+
+# The SBOM lane (replicating the metanorma#168 feedstock template;
+# tebako#1124's standing rules). Every leg emits
+# fontist-<version>-<triplet>.cdx.json (CycloneDX 1.6, complete mode:
+# purl + sha256) from the hashed gems closure (closure/<version>-<triplet>.txt)
+# via the pinned tebako CLI's sbom verb (tebako#1120, --ecosystem gem);
+# the publish job attaches + signs it and runs the osv-scanner parse
+# smoke (report-only). The smoke's tool pin lives HERE with the same
+# discipline as the tools block (digest pinned, and cross-checked against
+# the release's own osv-scanner_SHA256SUMS at fetch time).
+sbom:
+  osv_scanner:
+    repo: "google/osv-scanner"
+    version: "2.7.1"
+    sha256:
+      macos-arm64: "b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3"
+      macos-x86_64: "b8420d5485ba792626315f1bf9a5a2046e971d38eea75bf9090c38852dbc3b1b"
+      linux-gnu-x86_64: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+      linux-gnu-arm64: "983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81"
+
 # Signing (spec 09 §9 — opt-in per feedstock): on tag pushes tools/publish
 # signs every payload image (plus SHA256SUMS and the registry itself) with
 # the CI signing subkey of the tamatebako root, supplied as the org secret

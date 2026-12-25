@@ -365,3 +365,35 @@ while IFS= read -r p; do
     echo "read-back FAILED: declared entrypoint $p missing from $IMG"; exit 1; }
   echo "read-back: $p present"
 done <<< "$ENTRY_PATHS"
+
+# ------------------------------------------------------------------- sbom
+# The SBOM lane (replicating the metanorma#168 feedstock template;
+# tebako#1124's standing rules): the leg's CycloneDX 1.6 SBOM, generated
+# by the pinned CLI's sbom verb (tebako#1120) in COMPLETE mode — the
+# hashed gems closure is the input of record, so every component carries
+# purl + sha256. Rides the same dist artifact as the image; the publish
+# job attaches + signs it.
+SBOM_JSON="$OUT/fontist-$VERSION-$TRIPLET.cdx.json"
+rm -f "$SBOM_JSON"
+# Probe, never assume (the registry-validate pattern): the verb exists
+# from the tebako release carrying tebako#1120 — an older pin prints
+# "unknown command 'sbom'", and the step skips LOUDLY until the pin roll
+# brings a release carrying it. (Captured first: both forms exit
+# nonzero, and pipefail would read the CLI's own status, never the
+# grep's.)
+sbom_probe="$("$TEBAKO_CLI" sbom 2>&1 || true)"
+if printf '%s\n' "$sbom_probe" | grep -q "usage: tebako sbom"; then
+  # Deterministic: the serial derives from the document's identity
+  # content and the timestamp reads SOURCE_DATE_EPOCH pinned at the
+  # feedstock commit — the product release's own sbom_epoch convention
+  # (spec 13 §5a). Two runs on unchanged inputs are byte-identical.
+  EPOCH="$(git -C "$FEEDSTOCK" log -1 --format=%ct 2>/dev/null || true)"
+  [ -n "$EPOCH" ] || { echo "::error::cannot pin SOURCE_DATE_EPOCH — git log of the feedstock commit failed" >&2; exit 1; }
+  SOURCE_DATE_EPOCH="$EPOCH" \
+    "$TEBAKO_CLI" sbom "$(winpath "$IMG")" \
+      --closure "$(winpath "$CLOSURE")" --ecosystem gem --triplet "$TRIPLET" \
+      --out "$(winpath "$SBOM_JSON")"
+  echo "sbom: $SBOM_JSON"
+else
+  echo "::notice::the pinned tools predate the sbom verb (tebako#1120) — the leg's SBOM publish activates with the tools pin carrying it; skipping loudly"
+fi

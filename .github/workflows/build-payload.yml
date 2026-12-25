@@ -35,28 +35,32 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Fetch tebako CLI tools (tamatebako/tebako v2.8.21, sha256-pinned)
+      - name: Read the toolchain pins (Tebakofile is the SSOT)
+        run: ruby tools/pins.rb macos-arm64 --env >> "$GITHUB_ENV"
+
+      - name: Fetch tebako CLI tools (sha256-pinned)
         # The packager is the RELEASE BINARY (releases are the
-        # interface); the digests are pinned here and cross-checked
-        # against the release's SHA256SUMS (provenance: docs/build-notes.md).
+        # interface); the digests flow from Tebakofile's tools block via
+        # tools/pins.rb and are cross-checked against the release's
+        # SHA256SUMS (provenance: docs/build-notes.md).
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tebako-tools" && cd "$RUNNER_TEMP/tebako-tools"
-          base="https://github.com/tamatebako/tebako/releases/download/v2.8.21"
-          curl -sLO "$base/tebako-2.8.21-macos-arm64"
-          curl -sLO "$base/tfs-2.8.21-macos-arm64"
+          base="https://github.com/tamatebako/tebako/releases/download/$TEBAKO_RELEASE"
+          curl -sLO "$base/$TEBAKO_ASSET"
+          curl -sLO "$base/$TFS_ASSET"
           curl -sLO "$base/SHA256SUMS"
-          echo "e6269526d268f5ef0b6718fbbde02efe7c957733adca9971c755ad544710f6a2  tebako-2.8.21-macos-arm64" > SHA256PINS
-          echo "38f4493c1a65d37ace603db171c23d9a4580bd6053e3a3007800fbcf7a494d83  tfs-2.8.21-macos-arm64" >> SHA256PINS
+          echo "${TEBAKO_SHA256}  ${TEBAKO_ASSET}" > SHA256PINS
+          echo "${TFS_SHA256}  ${TFS_ASSET}" >> SHA256PINS
           shasum -a 256 -c SHA256PINS
           # The pins must agree with the release's own sums (both anchored).
           while read -r want asset; do
             got=$(awk -v a="$asset" '$2 == a {print $1}' SHA256SUMS)
             [ "$got" = "$want" ] || { echo "::error::pin mismatch for $asset: pinned=$want release=${got:-ABSENT}"; exit 1; }
           done < SHA256PINS
-          chmod 755 tebako-2.8.21-macos-arm64 tfs-2.8.21-macos-arm64
-          mv tebako-2.8.21-macos-arm64 tebako
-          mv tfs-2.8.21-macos-arm64 tfs
+          chmod 755 "$TEBAKO_ASSET" "$TFS_ASSET"
+          mv "$TEBAKO_ASSET" tebako
+          mv "$TFS_ASSET" tfs
           echo "$RUNNER_TEMP/tebako-tools" >> "$GITHUB_PATH"
 
       - name: Build the payload
@@ -98,28 +102,33 @@ jobs:
           # manifest as YAML (the macOS leg uses the system ruby).
           install: >-
             make
+            git
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-ruby
 
-      - name: Fetch tebako CLI tools (tamatebako/tebako v2.8.21, sha256-pinned)
+      - name: Read the toolchain pins (Tebakofile is the SSOT)
+        shell: msys2 {0}
+        run: ruby tools/pins.rb windows-ucrt64 --env >> "$GITHUB_ENV"
+
+      - name: Fetch tebako CLI tools (sha256-pinned)
         shell: msys2 {0}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tebako-tools" && cd "$RUNNER_TEMP/tebako-tools"
-          base="https://github.com/tamatebako/tebako/releases/download/v2.8.21"
-          curl -sLO "$base/tebako-2.8.21-windows-ucrt64.exe"
-          curl -sLO "$base/tfs-2.8.21-windows-ucrt64.exe"
+          base="https://github.com/tamatebako/tebako/releases/download/$TEBAKO_RELEASE"
+          curl -sLO "$base/$TEBAKO_ASSET"
+          curl -sLO "$base/$TFS_ASSET"
           curl -sLO "$base/SHA256SUMS"
-          echo "b2b98454c626020c50288818568d0e743c0dc7a8d57cdf91d8a8d48489eafdad  tebako-2.8.21-windows-ucrt64.exe" > SHA256PINS
-          echo "e5128ef8be90813bf9300dda39f204fff39f6d1e3eb4963128cbdfaeed88744a  tfs-2.8.21-windows-ucrt64.exe" >> SHA256PINS
+          echo "${TEBAKO_SHA256}  ${TEBAKO_ASSET}" > SHA256PINS
+          echo "${TFS_SHA256}  ${TFS_ASSET}" >> SHA256PINS
           sha256sum -c SHA256PINS
           # The pins must agree with the release's own sums (both anchored).
           while read -r want asset; do
             got=$(awk -v a="$asset" '$2 == a {print $1}' SHA256SUMS)
             [ "$got" = "$want" ] || { echo "::error::pin mismatch for $asset: pinned=$want release=${got:-ABSENT}"; exit 1; }
           done < SHA256PINS
-          cp tebako-2.8.21-windows-ucrt64.exe tebako.exe
-          cp tfs-2.8.21-windows-ucrt64.exe tfs.exe
+          cp "$TEBAKO_ASSET" tebako.exe
+          cp "$TFS_ASSET" tfs.exe
           echo "TEBAKO_TOOLS=$(cygpath -m "$RUNNER_TEMP/tebako-tools")" >> "$GITHUB_ENV"
 
       - name: Build the payload
@@ -198,6 +207,112 @@ jobs:
           TEBAKO_SIGNING_KEY: ${{ secrets.TEBAKO_CI_SIGNING_KEY }}
         run: tools/publish
 
+      # The SBOM publish (replicating the metanorma#168 feedstock
+      # template; tebako#1124's standing rules): each leg generated its
+      # CycloneDX 1.6 SBOM from the hashed gems closure via the pinned
+      # CLI's sbom verb (tools/build — complete mode: every component
+      # carries purl + sha256) into its dist artifact. The publish ships
+      # it beside the payload with the SAME treatment as every other
+      # signed name: a detached .asc from the CI signing subkey (the
+      # same TEBAKO_CI_SIGNING_KEY material tools/publish consumes; gpg
+      # is the detached-sign instrument for files the CLI does not itself
+      # sign). Skip-if-current like the CLI's own uploads — never a
+      # blanket --clobber. A tools pin predating the verb stages no SBOMs
+      # and the step skips LOUDLY (the pin roll is the activation, never
+      # a workflow edit).
+      - name: Read the recipe pins (Tebakofile is the SSOT)
+        run: ruby tools/pins.rb linux-gnu-x86_64 --env >> "$GITHUB_ENV"
+
+      - name: Attach + sign the payload SBOMs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEBAKO_SIGNING_KEY: ${{ secrets.TEBAKO_CI_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sboms=(out/*/*.cdx.json)
+          if [ ${#sboms[@]} -eq 0 ]; then
+            echo "::notice::no .cdx.json in the staged dist artifacts — the legs' pinned tools predated the sbom verb (tebako#1120); the SBOM publish activates with the tools pin roll"
+            exit 0
+          fi
+          # Signing is DECLARED by the recipe (Tebakofile's signing:
+          # block, flowed by pins.rb): a signing feedstock never ships an
+          # unsigned SBOM silently — fail closed before any upload, the
+          # publish step's own rule.
+          [ -n "${SIGNING_KEYID:-}" ] || { echo "::error::sbom attach: the recipe declares no signing keyid — sign or drop the SBOMs, never publish them unsigned"; exit 1; }
+          : "${TEBAKO_SIGNING_KEY:?sbom attach: SIGNING_KEYID declared but TEBAKO_SIGNING_KEY is empty — a signing feedstock never publishes unsigned}"
+          command -v gpg >/dev/null 2>&1 || { echo "::error::sbom attach: gpg not on PATH — the .asc lane needs it"; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+          printf '%s\n' "$TEBAKO_SIGNING_KEY" | gpg --batch --import
+          for f in "${sboms[@]}"; do
+            gpg --batch --yes --pinentry-mode loopback \
+              --local-user "$SIGNING_KEYID" \
+              --detach-sign --armor --output "$f.asc" "$f"
+            for side in "$f" "$f.asc"; do
+              name="$(basename "$side")"
+              want="$(shasum -a 256 "$side" | cut -d' ' -f1)"
+              have="$(gh api "repos/tebako-packages/fontist/releases/tags/${{ github.ref_name }}" \
+                --jq ".assets[] | select(.name == \"$name\") | .digest" | sed 's/^sha256://')"
+              if [ "$have" = "$want" ]; then
+                echo "$name is already current on the release — skipping"
+              else
+                gh release upload "${{ github.ref_name }}" "$side" --clobber
+              fi
+            done
+          done
+
+      # The registry rows' SBOM sidecar: the additive
+      # `sbom: {artifact, sha256}` pin per platform entry, re-rendered
+      # from the release's own served digests AFTER the publish step's
+      # registry_gen upsert — the upsert round-trips its serde model and
+      # drops unknown keys, so the pins re-derive at every publish (the
+      # L3 mirror-by-value rule). Pre-SBOM readers ignore the key (the
+      # registry evolution law).
+      - name: Pin the SBOM sidecars in the registry rows
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ruby tools/render_sbom_sidecars.rb "${{ github.repository }}"
+
+      # The acceptance proof, continuous (tebako#1124's universal
+      # acceptance): osv-scanner PARSES every published SBOM.
+      # Report-only by the lane's own contract. A parse failure warns
+      # loudly, never fails the publish. The tool is pinned by
+      # Tebakofile's sbom: block (the pins step above) and sha256-
+      # verified at fetch, cross-checked against the release's own
+      # osv-scanner_SHA256SUMS — the tebako tools fetch's discipline.
+      - name: SBOM smoke — osv-scanner parses (report-only)
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sboms=(out/*/*.cdx.json)
+          if [ ${#sboms[@]} -eq 0 ]; then
+            echo "::notice::no SBOMs staged — the smoke no-ops (the tools pin predates the sbom verb)"
+            exit 0
+          fi
+          [ -n "${OSV_SCANNER_ASSET:-}" ] || { echo "::error::sbom smoke: pins.rb emitted no OSV_SCANNER_* keys — Tebakofile's sbom: block drifted"; exit 1; }
+          mkdir -p .tools
+          base="https://github.com/$OSV_SCANNER_REPO/releases/download/v$OSV_SCANNER_VERSION"
+          tools/fetch_verified.sh "$base/$OSV_SCANNER_ASSET" .tools/osv-scanner "$OSV_SCANNER_SHA256"
+          chmod +x .tools/osv-scanner
+          curl -fsSLO "$base/osv-scanner_SHA256SUMS"
+          got="$(awk -v a="$OSV_SCANNER_ASSET" '$2 == a {print $1}' osv-scanner_SHA256SUMS)"
+          [ "$got" = "$OSV_SCANNER_SHA256" ] || { echo "::error::osv-scanner pin mismatch: Tebakofile=$OSV_SCANNER_SHA256 release=${got:-ABSENT}"; exit 1; }
+          .tools/osv-scanner --version
+          for f in "${sboms[@]}"; do
+            echo "== osv-scanner: $(basename "$f")"
+            rc=0
+            # -L (scan lockfile): v2's spelling — SBOMs ride the lockfile
+            # path; the deprecated --sbom warns. rc 0 = parsed, clean;
+            # rc 1 = parsed, findings reported; anything else = the parse
+            # itself failed (warned loudly below, never fatal).
+            .tools/osv-scanner scan source -L "$f" --format=table 2>&1 | tee "$RUNNER_TEMP/osv-smoke.log" || rc=$?
+            case "$rc" in
+              0|1) echo "parse OK (rc=$rc: 0 = no findings, 1 = findings reported — report-only)" ;;
+              *) echo "::warning::osv-scanner could not parse $(basename "$f") (rc=$rc) — report-only, the publish continues" ;;
+            esac
+          done
+
       # SLSA L3 provenance over the exact bytes this tag ships —
       # enumerated to match tools/publish's upload set: the per-triplet
       # .tfs images + .manifest.yaml sidecars, the detached .asc set
@@ -213,6 +328,7 @@ jobs:
             out/*/*.tfs
             out/*/*.manifest.yaml
             out/*/*.asc
+            out/*/*.cdx.json
             out/SHA256SUMS
             out/SHA256SUMS.asc
             tpkg-registry.yaml
