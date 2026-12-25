@@ -387,7 +387,9 @@ if printf '%s\n' "$sbom_probe" | grep -q "usage: tebako sbom"; then
   # content and the timestamp reads SOURCE_DATE_EPOCH pinned at the
   # feedstock commit — the product release's own sbom_epoch convention
   # (spec 13 §5a). Two runs on unchanged inputs are byte-identical.
-  SOURCE_DATE_EPOCH="$(git -C "$FEEDSTOCK" log -1 --format=%ct)" \
+  EPOCH="$(git -C "$FEEDSTOCK" log -1 --format=%ct 2>/dev/null || true)"
+  [ -n "$EPOCH" ] || { echo "::error::cannot pin SOURCE_DATE_EPOCH — git log of the feedstock commit failed" >&2; exit 1; }
+  SOURCE_DATE_EPOCH="$EPOCH" \
     "$TEBAKO_CLI" sbom "$(winpath "$IMG")" \
       --closure "$(winpath "$CLOSURE")" --ecosystem gem --triplet "$TRIPLET" \
       --out "$(winpath "$SBOM_JSON")"

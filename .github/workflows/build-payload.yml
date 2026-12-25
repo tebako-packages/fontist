@@ -102,6 +102,7 @@ jobs:
           # manifest as YAML (the macOS leg uses the system ruby).
           install: >-
             make
+            git
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-ruby
 
