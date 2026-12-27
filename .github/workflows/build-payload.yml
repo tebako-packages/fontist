@@ -49,7 +49,12 @@ jobs:
           base="https://github.com/tamatebako/tebako/releases/download/$TEBAKO_RELEASE"
           curl -sLO "$base/$TEBAKO_ASSET"
           curl -sLO "$base/$TFS_ASSET"
-          curl -sLO "$base/SHA256SUMS"
+          # The release's write-once per-asset .sha256 sidecars are the trust
+          # anchors (the aggregate SHA256SUMS monolith is retired, tebako#1323).
+          : > SHA256SUMS
+          for sidecar_asset in tebako-2.8.8-macos-arm64 tfs-2.8.8-macos-arm64; do
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 "$base/$sidecar_asset.sha256" >> SHA256SUMS
+          done
           echo "${TEBAKO_SHA256}  ${TEBAKO_ASSET}" > SHA256PINS
           echo "${TFS_SHA256}  ${TFS_ASSET}" >> SHA256PINS
           shasum -a 256 -c SHA256PINS
