@@ -59,16 +59,16 @@ build:
 # SHA256SUMS at fetch time (tools/pins.rb flows them to the workflow).
 tools:
   repo: "tamatebako/tebako"
-  release: "v2.8.110"
+  release: "v2.8.111"
   sha256:
     tebako:
-      macos-arm64: "b41a086e844571cb08591d2cf91512ab28e7185ebcea12237aa416ed79415348"
-      linux-gnu-x86_64: "4b0bfeee40298c31882ff91bd79592e69fda7c8f223f2d5a10648c91973ccb20"
-      windows-ucrt64: "2eb16a6d026aa626d83f7d7df5920cb83f16c57d13bda0c5957689e0ace7fdcc"
+      macos-arm64: "1b647cd85ce9908cb6cf53016993e6e0ce14b63235fb397277faf5871a5094cf"
+      linux-gnu-x86_64: "5d63d387a102aedb211fd14c51b72003016d3dd46583cf3104b28c5e40adceb9"
+      windows-ucrt64: "4921f8b31f3d142cda6a5c9b5174403e1e56fb8e34bb795786beb1dec27de2d8"
     tfs:
-      macos-arm64: "90d004ae5d27e15d7370d99a7d087fbc3c4fd783657b7746229752db5adb05c7"
-      linux-gnu-x86_64: "f6d39c173352bbbfef7bdda0df14ae3f987d5cd3b1ad15f1a0c3bdb06167ff37"
-      windows-ucrt64: "352d6c02ccaef1af0c18cd5c4fc438c4d6696e95b82ee1960549f7c823db462e"
+      macos-arm64: "1312577a0b270dd1b2dc5359c0a7d1a2303b6a04ea50bc09d0696f08b21b6199"
+      linux-gnu-x86_64: "b9b7e11597eb81cd68308c07480f364e7e300fe591d681183672b3c18cb3a7ec"
+      windows-ucrt64: "54ccacf1a82f4858945b049feca7e57badaf9489edbb492480cbc8245f0f042e"
 
 # The SBOM lane (replicating the metanorma#168 feedstock template;
 # tebako#1124's standing rules). Every leg emits
